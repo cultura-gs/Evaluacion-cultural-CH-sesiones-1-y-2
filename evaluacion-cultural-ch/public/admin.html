@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Respuestas · Evaluación cultural CH</title>
+<link rel="icon" href="brujula.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap"><div class="sheet" id="app"></div>
+<p class="foot">Cultura y transformación organizacional · Grupo Salinas</p></div>
+
+<script>
+{
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = iso => { const d = new Date(iso); return d.toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}) + ' · ' + d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}); };
+const seal = '<img class="seal" alt="" src="brujula.webp">';
+let pass = ''; try { pass = sessionStorage.getItem('evalch-admin') || ''; } catch (e) {}
+let data = null, timer = null;
+
+const api = (url, opt = {}) => fetch(url, {...opt, headers:{...(opt.headers || {}), Authorization:'Bearer ' + pass}});
+
+function login(msg = ''){
+  app.innerHTML = `${seal}<p class="kick">Vista de administración</p><h2>Respuestas de la evaluación</h2>
+    <label class="f" for="pw">Contraseña de administración</label>
+    <input class="t" id="pw" type="password" autocomplete="current-password">
+    ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+    <div class="row nav"><button class="btn pri" id="in">Entrar</button></div>`;
+  const pw = document.getElementById('pw'); pw.focus();
+  const go = () => { pass = pw.value; try { sessionStorage.setItem('evalch-admin', pass); } catch (e) {} cargar(); };
+  document.getElementById('in').onclick = go; pw.onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+async function cargar(){
+  try {
+    const r = await api('api/admin/respuestas');
+    if (r.status === 401){ clearInterval(timer); try { sessionStorage.removeItem('evalch-admin'); } catch (e) {} return login(pass ? 'Contraseña incorrecta.' : ''); }
+    if (!r.ok) throw 0;
+    data = await r.json(); render();
+    if (!timer) timer = setInterval(cargar, 30000);
+  } catch (e) { if (!data) app.innerHTML = `${seal}<div class="box err">No se pudieron cargar las respuestas.</div>`; }
+}
+
+function render(){
+  const {preguntas: Q, filas} = data;
+  const rows = filas.slice().sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)));
+  const avg = f => { const v = rows.map(r => r.puntaje[f]).filter(x => x != null); return v.length ? (Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10) + '%' : '—'; };
+  const qavg = Q.map(q => { const v = rows.map(r => r.puntaje.pts[q.n]).filter(x => x != null); return {q, a: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null}; });
+  app.innerHTML = `${seal}<p class="kick">Vista de administración · se actualiza cada 30 s</p><h2>Respuestas de la evaluación</h2>
+    <div class="kpis"><div class="kpi"><b>${rows.length}</b><span>respuestas recibidas</span></div>
+      <div class="kpi"><b>${avg('global')}</b><span>promedio global</span></div>
+      <div class="kpi"><b>${avg('s1')}</b><span>promedio sesión 1</span></div>
+      <div class="kpi"><b>${avg('s2')}</b><span>promedio sesión 2</span></div></div>
+    <div class="row between"><h3 style="margin:0;font-size:20px">Puntaje promedio por reactivo (de 4)</h3>
+      <div class="row"><button class="btn pri" id="csv">Descargar respuestas (CSV)</button><a class="btn" href="./" style="text-decoration:none">Ver formulario</a><button class="btn" id="out">Salir</button></div></div>
+    <p class="mute note" id="dmsg"></p>
+    <div class="bars">${qavg.map(x => `<div class="bar"><span>${x.q.n}. ${esc(x.q.topic)}</span><span class="tr"><i style="width:${x.a == null ? 0 : x.a / 4 * 100}%"></i></span><b>${x.a == null ? '—' : x.a.toFixed(2)}</b></div>`).join('')}</div>
+    <h3 style="font-size:20px;margin:0 0 10px">Detalle por participante</h3>
+    ${rows.length ? `<div class="scroll"><table><thead><tr><th>Nombre</th><th>No. empleado</th><th>Área</th><th>Enviado</th><th class="n">Min.</th><th class="n">Sesión 1</th><th class="n">Sesión 2</th><th class="n">Global</th><th></th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${esc(r.nombre)}</td><td>${esc(r.empleado)}</td><td>${esc(r.area)}</td><td>${esc(fmt(r.submittedAt))}</td><td class="n">${Math.round((r.durationSec || 0) / 60)}</td><td class="n">${r.puntaje.s1 ?? '—'}%</td><td class="n">${r.puntaje.s2 ?? '—'}%</td><td class="n"><b>${r.puntaje.global ?? '—'}%</b></td><td><button class="x" data-del="${esc(r.id)}">Eliminar</button></td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="box">Aún no hay respuestas. Comparte la liga del formulario; las respuestas aparecerán aquí en cuanto las envíen.</div>`}`;
+  document.getElementById('csv').onclick = descargar;
+  document.getElementById('out').onclick = () => { clearInterval(timer); timer = null; pass = ''; try { sessionStorage.removeItem('evalch-admin'); } catch (e) {} login(); };
+  app.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirmar'; return; }
+    b.disabled = true;
+    const r = await api('api/admin/respuestas/' + encodeURIComponent(b.dataset.del), {method:'DELETE'});
+    if (r.ok) cargar(); else b.textContent = 'Error';
+  });
+}
+
+async function descargar(){
+  const m = document.getElementById('dmsg');
+  try {
+    const r = await api('api/admin/export.csv'); if (!r.ok) throw 0;
+    const blob = await r.blob();
+    const name = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'respuestas.csv';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    m.textContent = 'Archivo descargado.';
+  } catch (e) { m.textContent = 'No se pudo descargar el archivo.'; }
+}
+
+pass ? cargar() : login();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Evaluación cultural CH</title>
+<link rel="icon" href="brujula.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap"><div class="sheet" id="app">
+  <img class="seal" alt="" src="brujula.webp">
+  <p class="kick">Formación cultural de capital humano · Sesiones 1 y 2</p>
+  <h1>Evaluación post-sesión</h1>
+  <p class="mute">Cargando…</p>
+</div>
+<p class="foot">Cultura y transformación organizacional · Grupo Salinas</p></div>
+
+<script>
+{
+const INSTR = "Cada reactivo tiene 4 opciones; elige la que mejor refleje lo que aprendiste en las sesiones 1 y 2 de la formación cultural. Responde con base en los conceptos revisados; cada opción tiene un puntaje distinto.";
+const app = document.getElementById('app');
+const KEY = 'evalch-borrador';
+let Q = [], order = [];
+const S = {view:'loading', i:0, ans:{}, nombre:'', emp:'', area:'', started:null, sentAt:null, msg:''};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = iso => { const d = new Date(iso); return d.toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}) + ' · ' + d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}); };
+const seal = '<img class="seal" alt="" src="brujula.webp">';
+const head = (kick, title, tag='h2') => `${seal}<p class="kick">${esc(kick)}</p><${tag}>${esc(title)}</${tag}>`;
+const KICK = 'Formación cultural de capital humano · Sesiones 1 y 2';
+
+function guardarBorrador(){ try{ localStorage.setItem(KEY, JSON.stringify({ans:S.ans, nombre:S.nombre, emp:S.emp, area:S.area, i:S.i, started:S.started, sentAt:S.sentAt})); }catch(e){} }
+function leerBorrador(){ try{ return JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ return null; } }
+
+// Orden aleatorio de opciones, estable por persona (semilla = número de empleado o sesión)
+function seeded(str){ let h = 2166136261; for (const c of str){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 1e6) / 1e6; }; }
+function barajar(semilla){ const r = seeded(semilla); order = Q.map(q => { const a = q.opts.slice(); for (let k = a.length - 1; k > 0; k--){ const j = Math.floor(r() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; }); }
+
+function render(){
+  const v = S.view;
+  if (v === 'loading'){ app.innerHTML = head(KICK, 'Evaluación post-sesión', 'h1') + '<p class="mute">Cargando…</p>'; return; }
+  if (v === 'error'){ app.innerHTML = head(KICK, 'Evaluación post-sesión', 'h1') + `<div class="box err">${esc(S.msg)}</div>`; return; }
+  if (v === 'done'){
+    app.innerHTML = head(KICK, '¡Gracias por responder!', 'h1') +
+      `<p class="sub">Tu evaluación quedó registrada.</p><p class="mute">Fecha de envío: ${esc(fmt(S.sentAt))}</p>
+       <div class="box">Tus respuestas servirán para reforzar los temas de la formación cultural. La cultura es responsabilidad de todos.</div>
+       <p class="note mute">¿Compartes este equipo con alguien más? <button class="x" id="otra">Nueva respuesta en este equipo</button></p>`;
+    document.getElementById('otra').onclick = () => { try{ localStorage.removeItem(KEY); }catch(e){} Object.assign(S, {i:0, ans:{}, nombre:'', emp:'', area:'', started:null, sentAt:null, view:'intro'}); render(); };
+    return;
+  }
+  if (v === 'intro'){
+    app.innerHTML = head(KICK, 'Evaluación post-sesión', 'h1') +
+      `<p class="lead">${esc(INSTR)}</p>
+       <div class="steps"><div class="step"><b>${Q.length} reactivos.</b> 8 de la sesión 1 y 6 de la sesión 2.</div>
+       <div class="step"><b>Una respuesta por persona.</b> Al enviar ya no podrás modificarla.</div>
+       <div class="step"><b>Unos 15 minutos.</b> Puedes volver a reactivos anteriores antes de enviar.</div></div>
+       <div class="box"><b>Tus datos</b> · Unidad: Capital humano
+       <label class="f" for="nombre">Nombre completo</label>
+       <input class="t" id="nombre" autocomplete="name" value="${esc(S.nombre)}">
+       <label class="f" for="emp">Número de empleado</label>
+       <input class="t" id="emp" inputmode="numeric" autocomplete="off" value="${esc(S.emp)}" style="max-width:260px">
+       <label class="f" for="area">Área</label>
+       <input class="t" id="area" autocomplete="off" placeholder="Ej. Atracción de talento" value="${esc(S.area)}">
+       <p class="err" id="aerr" hidden></p></div>
+       <div class="row nav"><button class="btn pri" id="go">Comenzar evaluación</button></div>`;
+    const a = document.getElementById('area'), nm = document.getElementById('nombre'), em = document.getElementById('emp'), er = document.getElementById('aerr');
+    a.oninput = () => { S.area = a.value; guardarBorrador(); };
+    nm.oninput = () => { S.nombre = nm.value; guardarBorrador(); };
+    em.oninput = () => { S.emp = em.value; guardarBorrador(); };
+    document.getElementById('go').onclick = () => {
+      const bad = !S.nombre.trim() ? [nm, 'Escribe tu nombre completo.']
+        : !/^[0-9A-Za-z-]{3,20}$/.test(S.emp.trim()) ? [em, 'Escribe tu número de empleado (solo números o letras, sin espacios).']
+        : !S.area.trim() ? [a, 'Escribe tu área.'] : null;
+      if (bad){ er.hidden = false; er.textContent = bad[1]; bad[0].focus(); return; }
+      if (!S.started) S.started = new Date().toISOString();
+      barajar(S.emp.trim().toUpperCase());
+      S.view = 'q'; guardarBorrador(); render();
+    };
+    return;
+  }
+  if (v === 'q'){
+    const q = Q[S.i], ops = order[S.i], sel = S.ans['q' + q.n];
+    const rail = Q.map((x, k) => `<i class="${k === S.i ? 'cur' : (S.ans['q' + x.n] ? 'on' : '')}"></i>`).join('');
+    app.innerHTML = `${seal}<div class="rail" aria-hidden="true">${rail}</div>
+      <p class="kick">Reactivo ${S.i + 1} de ${Q.length} · Sesión ${q.s} · ${esc(q.topic)}</p>
+      <p class="stem" id="stem">${esc(q.stem)}</p>
+      <div class="opts" role="radiogroup" aria-labelledby="stem">${ops.map(o => `<button class="opt" role="radio" aria-checked="${sel === o.id}" data-id="${esc(o.id)}"><span class="dot"></span><span>${esc(o.t)}</span></button>`).join('')}</div>
+      <div class="row between nav"><button class="btn" id="prev">‹ Anterior</button>
+      <span class="mute" style="font-size:14px">${Object.keys(S.ans).length} de ${Q.length} respondidos</span>
+      <button class="btn pri" id="next" ${sel ? '' : 'disabled'}>${S.i === Q.length - 1 ? 'Revisar y enviar' : 'Siguiente ›'}</button></div>`;
+    app.querySelectorAll('.opt').forEach(b => b.onclick = () => { S.ans['q' + q.n] = b.dataset.id; guardarBorrador(); render(); });
+    document.getElementById('prev').onclick = () => { if (S.i === 0) S.view = 'intro'; else S.i--; guardarBorrador(); render(); };
+    document.getElementById('next').onclick = () => { if (S.i === Q.length - 1) S.view = 'review'; else S.i++; guardarBorrador(); render(); window.scrollTo({top:0}); };
+    return;
+  }
+  if (v === 'review'){
+    const miss = Q.filter(q => !S.ans['q' + q.n]);
+    app.innerHTML = head('Último paso', 'Revisa y envía tu evaluación') +
+      `<p><b>${esc(S.nombre)}</b> · No. de empleado ${esc(S.emp)} · Capital humano · ${esc(S.area)}</p>
+       <div class="rev">${Q.map((q, k) => `<button data-k="${k}" class="${S.ans['q' + q.n] ? '' : 'miss'}">${q.n}. ${esc(q.topic)} ${S.ans['q' + q.n] ? '✓' : '· pendiente'}</button>`).join('')}</div>
+       ${miss.length ? `<p class="err">Te faltan ${miss.length} reactivo(s). Haz clic en uno para responderlo.</p>` : `<p class="okc">Respondiste los ${Q.length} reactivos.</p>`}
+       <p class="mute note">Al enviar, se registran tus datos, tus respuestas y la fecha y hora de envío. Ya no podrás modificarla.</p>
+       <p class="err" id="serr" hidden></p>
+       <div class="row between nav"><button class="btn" id="back">‹ Volver</button><button class="btn pri" id="send" ${miss.length ? 'disabled' : ''}>Enviar evaluación</button></div>`;
+    app.querySelectorAll('.rev button').forEach(b => b.onclick = () => { S.i = +b.dataset.k; S.view = 'q'; render(); });
+    document.getElementById('back').onclick = () => { S.i = Q.length - 1; S.view = 'q'; render(); };
+    document.getElementById('send').onclick = enviar;
+  }
+}
+
+async function enviar(){
+  const btn = document.getElementById('send'), e = document.getElementById('serr');
+  btn.disabled = true; btn.textContent = 'Enviando…'; e.hidden = true;
+  try {
+    const r = await fetch('api/respuestas', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({nombre:S.nombre, empleado:S.emp, area:S.area, answers:S.ans, startedAt:S.started})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'No se pudo enviar.');
+    S.sentAt = j.submittedAt; S.view = 'done'; guardarBorrador(); render();
+  } catch (err) {
+    e.hidden = false; e.textContent = err.message || 'No se pudo enviar. Revisa tu conexión e intenta de nuevo.';
+    btn.disabled = false; btn.textContent = 'Enviar evaluación';
+  }
+}
+
+(async () => {
+  render();
+  try {
+    const r = await fetch('api/preguntas'); if (!r.ok) throw 0;
+    Q = await r.json();
+  } catch (e) { S.view = 'error'; S.msg = 'No se pudo cargar la evaluación. Recarga la página en unos minutos.'; render(); return; }
+  const b = leerBorrador();
+  if (b){ Object.assign(S, b); }
+  if (S.sentAt){ S.view = 'done'; }
+  else { if (S.emp) barajar(S.emp.trim().toUpperCase()); S.view = (S.started && S.emp) ? 'q' : 'intro'; S.i = Math.min(S.i || 0, Q.length - 1); }
+  render();
+})();
+}
+</script>
+</body>
+</html>
